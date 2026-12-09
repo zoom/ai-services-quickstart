@@ -42,19 +42,26 @@ export const decisionsInputSchema = z.object({
         nonEmptyText,
         z.array(z.object({ role: z.literal('user'), content: z.array(contentPartSchema).min(1) })).min(1),
     ]),
-    questions: z.array(questionSchema).min(1).superRefine((questions, ctx) => {
+    // Required for the general-purpose models; zoom-guardrails has 11 fixed categories and rejects them (checked below).
+    questions: z.array(questionSchema).optional().superRefine((questions, ctx) => {
         const seen = new Set<string>()
-        questions.forEach((question, index) => {
+        questions?.forEach((question, index) => {
             if (seen.has(question.name)) {
                 ctx.addIssue({ code: 'custom', path: [index, 'name'], message: 'Question names must be unique.' })
             }
             seen.add(question.name)
         })
     }),
-    model: z.enum(['zoom-decisions', 'zoom-decisions-standard', 'zoom-decisions-pro']).optional(),
+    model: z.enum(['zoom-decisions', 'zoom-decisions-standard', 'zoom-decisions-pro', 'zoom-guardrails']).optional(),
     enable_image_input: z.boolean().optional(),
     reference_id: z.string().optional(),
 }).superRefine((request, ctx) => {
+    if (request.model === 'zoom-guardrails') {
+        if (request.questions?.length) ctx.addIssue({ code: 'custom', path: ['questions'], message: 'zoom-guardrails does not accept questions; its 11 categories are fixed.' })
+        if (request.enable_image_input) ctx.addIssue({ code: 'custom', path: ['enable_image_input'], message: 'zoom-guardrails is text-only.' })
+    } else if (!request.questions?.length) {
+        ctx.addIssue({ code: 'custom', path: ['questions'], message: 'At least one question is required.' })
+    }
     if (Array.isArray(request.input) && request.enable_image_input !== true) {
         request.input.forEach((message, messageIndex) => {
             message.content.forEach((part, partIndex) => {

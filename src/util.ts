@@ -11,7 +11,7 @@ export type AwsCredentials = {
 
 const ZOOM_API_KEY = process.env.ZOOM_API_KEY
 const ZOOM_API_SECRET = process.env.ZOOM_API_SECRET
-export const ZOOM_API_BASE_URL = 'https://api.zoom.us/v2'
+export const ZOOM_API_BASE_URL = process.env.ZOOM_API_BASE_URL || 'https://api.zoom.us/v2'
 
 if (!ZOOM_API_KEY || !ZOOM_API_SECRET) {
     throw new Error('ZOOM_API_KEY and ZOOM_API_SECRET are required')
