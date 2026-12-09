@@ -44,7 +44,7 @@ export const TOOLS = [{
 export const SAMPLE_DECISIONS = {
     delegation: {
         name: 'triage',
-        description: "Decide how to route the customer's request.",
+        description: "Classify the customer's request by the team best suited to help.",
         questions: [
             { type: 'choice', name: 'team', instructions: 'Which team should handle the request?', choices: [{ value: 'billing' }, { value: 'technical' }, { value: 'account' }, { value: 'other' }] },
             { type: 'choice', name: 'needs_human', instructions: 'Choose yes if the customer asks for a person or the request needs one. Otherwise no.', choices: [{ value: 'yes' }, { value: 'no' }] },
@@ -83,15 +83,22 @@ export function formatAnswer(a: DecisionAnswer) {
     return `${a.name}: refused`
 }
 
-// What the app records after acting on a delegation, so the agent's next reply builds on it.
+const CLASSIFICATION_GUIDANCE = 'Use the classification to suggest what the customer can do next. Never claim you forwarded, transferred, or escalated the request, opened a case, contacted a team, or arranged for anyone to follow up.'
+
+// Give the agent the classification as context for its next reply.
 export function delegationNote(name: string, answers: DecisionAnswer[] | null) {
     if (!answers) return `The ${name} decision could not be made. Tell the customer and offer another way to help.`
-    return `The app applied the ${name} decision: ${answers.map(formatAnswer).join('; ')}.`
+    return `The ${name} classification returned ${answers.map(formatAnswer).join('; ')}. The only action taken was classification. ${CLASSIFICATION_GUIDANCE}`
 }
 
 export function sessionUpdate(options: VoiceAgentOptions) {
     const auto = options.language === 'auto' // auto refuses both a voice and vocabulary phrases
     const phrases = auto ? [] : options.phrases.split(',').map(p => p.trim()).filter(Boolean)
+    const decisions = options.decisionsEnabled ? parseDecisions(options.decisions) : undefined
+    const delegation = decisions?.delegation as { name?: string } | undefined
+    const instructions = delegation?.name === SAMPLE_DECISIONS.delegation.name
+        ? `${options.instructions} When the customer describes a problem, delegate to triage to classify the request. Triage only classifies the request. ${CLASSIFICATION_GUIDANCE}`.trim()
+        : options.instructions
     return {
         type: 'session.update',
         session: {
@@ -102,11 +109,11 @@ export function sessionUpdate(options: VoiceAgentOptions) {
             },
             think: {
                 provider: { type: 'zoom', model: 'gemma-4' },
-                instructions: options.instructions,
+                instructions,
                 response_token_limit: options.responseTokenLimit,
                 tools: options.functionCalling ? TOOLS : [],
                 tool_choice: options.functionCalling ? options.toolChoice : 'none',
-                ...(options.decisionsEnabled && { decisions: parseDecisions(options.decisions) }),
+                ...(decisions && { decisions }),
             },
             speak: { format: { type: 'pcm16' }, ...(!auto && { voice: options.voice }) },
         },

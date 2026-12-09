@@ -11,7 +11,7 @@ export function LiveTab() {
     const [options, setOptions] = useState<VoiceAgentOptions>({
         language: 'en',
         voice: 'jenna',
-        instructions: 'You are a concise and friendly support agent. Use get_current_time when asked for the time. When the customer describes a problem, delegate to triage. Always answer in English.',
+        instructions: 'You are a concise and friendly support agent. Use get_current_time when asked for the time. Always answer in English.',
         phrases: '',
         functionCalling: true,
         responseTokenLimit: 'inf',
@@ -31,7 +31,7 @@ export function LiveTab() {
                     <SectionHeading title="Session Config" />
                     <fieldset disabled={active} className="grid grid-cols-1 sm:grid-cols-3 gap-4 disabled:opacity-60">
                         <div className="sm:col-span-3">
-                            <Field label="Instructions" hint="Persistent instructions for the agent. Changing the language updates the reply-language sentence">
+                            <Field label="Instructions" hint="Changing the language updates the reply-language sentence. The sample Decisions config adds a triage instruction">
                                 <input className={inputCls} value={options.instructions} onChange={e => set({ instructions: e.target.value })} />
                             </Field>
                         </div>

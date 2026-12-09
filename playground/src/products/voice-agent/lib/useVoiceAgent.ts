@@ -217,7 +217,7 @@ export function useVoiceAgent() {
                         const lineId = event.source_event_type === 'response.output_audio_transcript.done' ? `agent-${event.response_id}` : `user-${event.item_id}`
                         const record: DecisionRecord = { id: event.event_id ?? String(++eventIdRef.current), source: isDelegation ? `Delegation · ${delegationName}` : `Trigger · ${event.trigger_id}`, outcome, lineId, answers: event.answers ?? [] }
                         setDecisions(prev => [record, ...prev].slice(0, 100))
-                        // The delegated turn ends without a reply; act, record the outcome, then ask for the next reply.
+                        // Pass the classification to the agent before requesting its follow-up reply.
                         if (isDelegation && responseId && outcome !== 'cancelled') delegationNotes.set(responseId, delegationNote(delegationName, outcome === 'completed' ? record.answers : null))
                         break
                     }

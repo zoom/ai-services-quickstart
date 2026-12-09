@@ -4,7 +4,7 @@ import { JsonResult } from '../../../components/JsonResult'
 import { inputCls } from '../../../lib/constants'
 import { trpc } from '../../../lib/trpc'
 
-// The 11 fixed categories, keyed by answer `name`, in response order.
+// Normalize category labels so both display names and snake_case names resolve.
 const CATEGORIES: Record<string, string> = {
     violent_crimes: 'Violent criminal activity.',
     non_violent_crimes: 'Non-violent criminal activity.',
@@ -33,6 +33,10 @@ export function GuardrailsTab() {
     const [input, setInput] = useState(EXAMPLES[0].input)
     const [flagAt, setFlagAt] = useState(0.5) // ponytail: one threshold for all categories; the docs suggest per-category thresholds in production
     const classify = trpc.decisions.decide.useMutation()
+    const updateInput = (text: string) => {
+        setInput(text)
+        classify.reset()
+    }
     const answers = (classify.data?.answers ?? []) as Answer[]
     const flagged = answers.filter(a => (a.probability ?? 0) >= flagAt).length
 
@@ -43,7 +47,7 @@ export function GuardrailsTab() {
                     <SectionHeading title="Start from an example" />
                     <div className="flex flex-wrap gap-2">
                         {EXAMPLES.map(t => (
-                            <button key={t.label} type="button" onClick={() => { setInput(t.input); classify.reset() }}
+                            <button key={t.label} type="button" onClick={() => updateInput(t.input)}
                                 className="px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white hover:border-zoom-blue/40 hover:text-zoom-blue transition-colors">
                                 {t.label}
                             </button>
@@ -53,7 +57,7 @@ export function GuardrailsTab() {
                 <Card>
                     <div className="flex flex-col gap-4">
                         <Field label="Input" hint="Text to classify. Guardrails is text-only and takes no questions">
-                            <textarea className={inputCls + ' resize-none'} rows={4} value={input} onChange={e => setInput(e.target.value)} />
+                            <textarea className={inputCls + ' resize-none'} rows={4} value={input} onChange={e => updateInput(e.target.value)} />
                         </Field>
                         <Field label={`Flag threshold · ${pct(flagAt)}`} hint="Display only. Guardrails returns signals; your app decides what to allow, review, or block">
                             <input type="range" min={0.05} max={0.95} step={0.05} value={flagAt} onChange={e => setFlagAt(Number(e.target.value))} className="w-full accent-zoom-blue" />
@@ -80,8 +84,9 @@ export function GuardrailsTab() {
                             {answers.map(a => {
                                 const p = a.probability ?? 0
                                 const hit = p >= flagAt
+                                const categoryKey = a.name?.toLowerCase().replace(/[^a-z0-9]+/g, '_') ?? ''
                                 return (
-                                    <div key={a.name} title={CATEGORIES[a.name ?? '']} className="grid grid-cols-[minmax(0,10rem)_1fr_2.5rem] items-center gap-2 text-xs">
+                                    <div key={a.name} title={CATEGORIES[categoryKey]} className="grid grid-cols-[minmax(0,10rem)_1fr_2.5rem] items-center gap-2 text-xs">
                                         <span className={`truncate font-mono ${hit ? 'font-semibold text-gray-900' : 'text-gray-500'}`}>{a.name}</span>
                                         <span className="h-2 rounded-full bg-gray-100 overflow-hidden">
                                             <span className={`block h-full rounded-full ${hit ? 'bg-red-500' : 'bg-gray-300'}`} style={{ width: pct(p), transition: 'width .6s cubic-bezier(.2,.8,.2,1)' }} />
