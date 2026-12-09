@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EventRecord } from '../../../components/EventLog'
 import { eventTime } from '../../../lib/utils'
-import { SAMPLE_RATE, cancellationTarget, interruptionEvents, playedAudioMs, responseFailure, responseIdentity, sessionUpdate, shouldFollowUp, type AudioChunk, type VoiceAgentOptions } from './protocol'
+import { SAMPLE_RATE, cancellationTarget, delegationNote, interruptionEvents, playedAudioMs, responseFailure, responseIdentity, sessionUpdate, shouldFollowUp, type AudioChunk, type DecisionAnswer, type VoiceAgentOptions } from './protocol'
 export type { VoiceAgentOptions } from './protocol'
 
 export type VoiceAgentStatus = 'idle' | 'connecting' | 'live' | 'error'
 export type ConversationLine = { id: string; role: 'user' | 'agent'; text: string; interrupted?: boolean }
+export type DecisionRecord = { id: string; source: string; outcome: 'completed' | 'failed' | 'cancelled'; lineId: string; answers: DecisionAnswer[] }
 
 type PlaybackItem = { id: string; responseId: string; contentIndex: number; chunks: AudioChunk[]; duration: number }
 
@@ -36,6 +37,7 @@ export function useVoiceAgent() {
     const [events, setEvents] = useState<EventRecord[]>([])
     const [error, setError] = useState<string | null>(null)
     const [effectiveConfig, setEffectiveConfig] = useState<unknown>(null)
+    const [decisions, setDecisions] = useState<DecisionRecord[]>([])
     const wsRef = useRef<WebSocket | null>(null)
     const ctxRef = useRef<AudioContext | null>(null)
     const streamRef = useRef<MediaStream | null>(null)
@@ -87,10 +89,13 @@ export function useVoiceAgent() {
         setEffectiveConfig(null)
         setLines([])
         setEvents([])
+        setDecisions([])
         setStatus('connecting')
         let stream: MediaStream | null = null
         let ctx: AudioContext | null = null
         try {
+            const update = sessionUpdate(options) // throws on invalid decisions JSON before touching the mic
+            const delegationName = String((update.session.think.decisions?.delegation as { name?: string } | undefined)?.name ?? 'decide')
             stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
             if (!isCurrent()) { stream.getTracks().forEach(t => t.stop()); return }
             streamRef.current = stream
@@ -116,6 +121,7 @@ export function useVoiceAgent() {
             const toolResults = new Set<string>()
             const sentToolCalls = new Set<string>()
             let toolContinuations = 0
+            const delegationNotes = new Map<string, string>() // response ID -> note to record once that response is done
             const send = (event: unknown) => { if (isCurrent() && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(event)) }
             node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
                 if (isCurrent() && configured) send({ type: 'input_audio_buffer.append', audio: toBase64(e.data) })
@@ -133,7 +139,7 @@ export function useVoiceAgent() {
                 if (responseId && typeof event.item_id === 'string') itemResponses.set(event.item_id, responseId)
                 const suppressed = responseId !== null && interrupted.has(responseId)
                 switch (event.type) {
-                    case 'session.created': send(sessionUpdate(options)); break
+                    case 'session.created': send(update); break
                     case 'session.updated':
                         configured = true
                         setEffectiveConfig(event.session ?? event)
@@ -203,6 +209,18 @@ export function useVoiceAgent() {
                         source.onended = () => { playingRef.current = playingRef.current.filter(s => s !== source) }
                         break
                     }
+                    case 'decision.completed':
+                    case 'decision.failed':
+                    case 'decision.cancelled': {
+                        const outcome = event.type.slice('decision.'.length) as DecisionRecord['outcome']
+                        const isDelegation = typeof event.delegation_id === 'string'
+                        const lineId = event.source_event_type === 'response.output_audio_transcript.done' ? `agent-${event.response_id}` : `user-${event.item_id}`
+                        const record: DecisionRecord = { id: event.event_id ?? String(++eventIdRef.current), source: isDelegation ? `Delegation · ${delegationName}` : `Trigger · ${event.trigger_id}`, outcome, lineId, answers: event.answers ?? [] }
+                        setDecisions(prev => [record, ...prev].slice(0, 100))
+                        // The delegated turn ends without a reply; act, record the outcome, then ask for the next reply.
+                        if (isDelegation && responseId && outcome !== 'cancelled') delegationNotes.set(responseId, delegationNote(delegationName, outcome === 'completed' ? record.answers : null))
+                        break
+                    }
                     case 'response.function_call_arguments.done':
                         if (suppressed || !options.functionCalling || options.toolChoice === 'none' || !event.call_id || !responseId || sentToolCalls.has(event.call_id)) break
                         sentToolCalls.add(event.call_id)
@@ -215,7 +233,12 @@ export function useVoiceAgent() {
                         const failure = responseFailure(response)
                         if (failure && !suppressed) setError(failure)
                         if (responseId === activeResponse) activeResponse = null
-                        if (responseId && shouldFollowUp(response.status, toolResults.has(responseId), suppressed)) {
+                        const note = delegationNotes.get(responseId)
+                        delegationNotes.delete(responseId)
+                        if (note && response.status === 'completed' && !suppressed) {
+                            send({ type: 'conversation.item.create', item: { type: 'message', role: 'system', content: [{ type: 'input_text', text: note }] } })
+                            send({ type: 'response.create' })
+                        } else if (responseId && shouldFollowUp(response.status, toolResults.has(responseId), suppressed)) {
                             // Required tool choice also applies to the next response; cap continuations
                             // so a repeated tool call cannot create an endless browser loop.
                             if (toolContinuations < 1) { toolContinuations += 1; send({ type: 'response.create' }) }
@@ -250,5 +273,5 @@ export function useVoiceAgent() {
         return () => { mountedRef.current = false; generationRef.current += 1; wsRef.current?.close(); wsRef.current = null; teardown() }
     }, [teardown])
 
-    return { status, lines, events, error, effectiveConfig, start, stop }
+    return { status, lines, events, error, effectiveConfig, decisions, start, stop }
 }

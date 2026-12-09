@@ -22,9 +22,10 @@ A Node.js/Express + React playground for the [Zoom AI Services APIs](https://dev
 | **Summarizer** | Fast  | Summarize a transcript (up to 96 KB) — recap, action items, summary, or full summary |
 | **Summarizer** | Batch | Summarize transcripts stored in S3 |
 | **Speech Summarization** | Summarize | Upload a recording (up to 50 MB / 2 hours) and stream its transcript and Markdown summary — automatic, predefined, or custom template, speaker/timestamp citations, sentiment removal, diarization, and profanity filter |
-| **Voice Agent** | Live | Talk to a voice agent through your microphone — ten voices, barge-in, context phrases, response token limits, tool choice, and function calling (a `get_current_time` demo tool) |
+| **Voice Agent** | Live | Talk to a voice agent through your microphone in one of 10 languages (English, Arabic, Chinese, French, German, Italian, Japanese, Korean, Portuguese, Spanish) with that language's voices, or in Auto mode, where the caller can switch languages mid-session; barge-in, context phrases, response token limits, tool choice, function calling (a `get_current_time` demo tool), and Decisions: a `triage` delegation plus sentiment and resolution triggers, edited as JSON |
 | **Clinical Notes** | Generate / Jobs | Generate a SOAP, General Medicine, or General Behavioral Health note from an upload or recording URL, synchronously or as a job |
 | **Decisions** | Decide | Evaluate predicate, choice, and score questions against shared text and an optional image, with the canonical `zoom-decisions` model, its Standard alias, or Pro |
+| **Decisions** | Guardrails | Classify text against 11 fixed safety categories (crimes, privacy, hate, self-harm, AI agent security, …) with `zoom-guardrails`, one independent probability each, with an adjustable flag threshold |
 
 All Scribe modes share these options: model selection (automatic, Zoom Scribe English, **Scribe API 3B Pro High-Accuracy**, ten-language multilingual, or Whisper for broader language coverage), automatic language detection, custom vocabulary (inline phrases or a Vocabulary Asset ID), speaker diarization, profanity filtering, and Text Polishing (en-US). Fast and Batch also support stereo channel separation, word timestamps, segmentation, and once-only detection; Live supports continuous detection. Candidate languages can restrict detection. Polishing requires en-US with detection off.
 
@@ -67,6 +68,7 @@ Edit `.env`:
 |---|---|---|
 | `ZOOM_API_KEY` | **Yes** | Zoom Build Platform API key |
 | `ZOOM_API_SECRET` | **Yes** | Zoom Build Platform API secret |
+| `ZOOM_API_BASE_URL` | No | Zoom API base URL. Defaults to `https://api.zoom.us/v2` |
 | `PORT` | No | Server port (default: `4000`) |
 
 For **batch jobs**, you can supply AWS credentials in the UI or set these server-side defaults:
