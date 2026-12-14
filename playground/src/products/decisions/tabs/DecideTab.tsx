@@ -6,7 +6,8 @@ import { readFileAsDataUri } from '../../../lib/utils'
 import { trpc, type RouterInputs } from '../../../lib/trpc'
 import { choiceValueKey } from '../../../../../src/decisions/schema'
 
-type Questions = RouterInputs['decisions']['decide']['questions']
+type Questions = NonNullable<RouterInputs['decisions']['decide']['questions']>
+type Model = Exclude<NonNullable<RouterInputs['decisions']['decide']['model']>, 'zoom-guardrails'> // Guardrails has its own tab
 type QuestionType = 'predicate' | 'choice' | 'score'
 
 // Editable form state for one question; converted to the API shape by toQuestions().
@@ -362,8 +363,8 @@ function AnswerCard({ answer, question }: { answer: Answer; question?: Question 
 
 export function DecideTab() {
     const [input, setInput] = useState(TEMPLATES[0].input)
-    const [drafts, setDrafts] = useState<Draft[]>(TEMPLATES[0].questions)
-    const [model, setModel] = useState<'zoom-decisions' | 'zoom-decisions-standard' | 'zoom-decisions-pro'>('zoom-decisions')
+    const [drafts, setDrafts] = useState<Draft[]>(TEMPLATES[0].questions!)
+    const [model, setModel] = useState<Model>('zoom-decisions')
     const [image, setImage] = useState<string | null>(null) // inline data URL
     const [detail, setDetail] = useState<'auto' | 'low' | 'high' | 'original'>('auto')
     const [showJson, setShowJson] = useState(false)
@@ -401,20 +402,20 @@ export function DecideTab() {
                         <Field label="Input" hint="The shared evidence every question evaluates">
                             <textarea className={inputCls + ' resize-none'} rows={3} value={input} onChange={e => setInput(e.target.value)} />
                         </Field>
-                        <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-4 items-end">
-                            <Field label="Image (optional)" hint="Sent inline as a data URL with enable_image_input">
-                                <input type="file" accept="image/*" className="block w-full text-sm text-gray-500 cursor-pointer file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border file:border-solid file:border-gray-200 file:bg-white file:text-sm file:font-medium file:text-gray-900 file:cursor-pointer hover:file:bg-gray-50 file:transition-colors" onChange={async e => {
-                                    const file = e.target.files?.[0]
-                                    setImage(file ? await readFileAsDataUri(file) : null)
-                                }} />
-                            </Field>
-                            <Field label="Image detail" hint="">
-                                <select className={selectCls} value={detail} disabled={!image} onChange={e => setDetail(e.target.value as typeof detail)}>
-                                    {(['auto', 'low', 'high', 'original'] as const).map(d => <option key={d} value={d}>{d}</option>)}
-                                </select>
-                            </Field>
-                        </div>
-                        {image && <img src={image} alt="Selected input" className="max-h-40 rounded-lg border border-gray-200 self-start" />}
+                            <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-4 items-end">
+                                <Field label="Image (optional)" hint="Sent inline as a data URL with enable_image_input">
+                                    <input type="file" accept="image/*" className="block w-full text-sm text-gray-500 cursor-pointer file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border file:border-solid file:border-gray-200 file:bg-white file:text-sm file:font-medium file:text-gray-900 file:cursor-pointer hover:file:bg-gray-50 file:transition-colors" onChange={async e => {
+                                        const file = e.target.files?.[0]
+                                        setImage(file ? await readFileAsDataUri(file) : null)
+                                    }} />
+                                </Field>
+                                <Field label="Image detail" hint="">
+                                    <select className={selectCls} value={detail} disabled={!image} onChange={e => setDetail(e.target.value as typeof detail)}>
+                                        {(['auto', 'low', 'high', 'original'] as const).map(d => <option key={d} value={d}>{d}</option>)}
+                                    </select>
+                                </Field>
+                            </div>
+                            {image && <img src={image} alt="Selected input" className="max-h-40 rounded-lg border border-gray-200 self-start" />}
                         <Field label="Model" hint="Pro is optimized for higher accuracy">
                             <select className={selectCls} value={model} onChange={e => setModel(e.target.value as typeof model)}>
                                 <option value="zoom-decisions">zoom-decisions</option>
@@ -426,40 +427,40 @@ export function DecideTab() {
                 </Card>
 
                 <div className="flex flex-col gap-3">
-                    <div className="flex items-end justify-between">
-                        <div>
-                            <h2 className="text-sm font-semibold text-gray-700 tracking-wide">Questions</h2>
-                            <p className="text-xs text-gray-500">Each is evaluated independently against the same input.</p>
+                        <div className="flex items-end justify-between">
+                            <div>
+                                <h2 className="text-sm font-semibold text-gray-700 tracking-wide">Questions</h2>
+                                <p className="text-xs text-gray-500">Each is evaluated independently against the same input.</p>
+                            </div>
+                            <span className="text-[11px] text-gray-400 tabular-nums">{drafts.length} question{drafts.length === 1 ? '' : 's'}</span>
                         </div>
-                        <span className="text-[11px] text-gray-400 tabular-nums">{drafts.length} question{drafts.length === 1 ? '' : 's'}</span>
-                    </div>
 
-                    {drafts.map((d, i) => (
-                        <QuestionCard
-                            key={d.id}
-                            draft={d}
-                            index={i}
-                            issue={issues[d.id]}
-                            canRemove={drafts.length > 1}
-                            onChange={patch => update(d.id, patch)}
-                            onRemove={() => setDrafts(ds => ds.filter(x => x.id !== d.id))}
-                            onDuplicate={() => setDrafts(ds => {
-                                const at = ds.findIndex(x => x.id === d.id)
-                                return [...ds.slice(0, at + 1), { ...d, id: nextId++, name: d.name ? `${d.name}_copy` : '' }, ...ds.slice(at + 1)]
-                            })}
-                        />
-                    ))}
-
-                    {/* add a question of a specific type */}
-                    <div className="grid grid-cols-3 gap-2">
-                        {(Object.keys(TYPE_META) as QuestionType[]).map(t => (
-                            <button key={t} type="button" onClick={() => setDrafts(ds => [...ds, blank(t)])}
-                                className="group rounded-xl border-2 border-dashed border-gray-200 bg-white/50 px-3 py-3 text-left hover:border-gray-300 hover:bg-white transition-all">
-                                <span className={`block text-sm font-medium ${TYPE_META[t].accent}`}>+ {TYPE_META[t].glyph} {TYPE_META[t].label}</span>
-                                <span className="block text-[11px] text-gray-500 leading-snug">{TYPE_META[t].hint}</span>
-                            </button>
+                        {drafts.map((d, i) => (
+                            <QuestionCard
+                                key={d.id}
+                                draft={d}
+                                index={i}
+                                issue={issues[d.id]}
+                                canRemove={drafts.length > 1}
+                                onChange={patch => update(d.id, patch)}
+                                onRemove={() => setDrafts(ds => ds.filter(x => x.id !== d.id))}
+                                onDuplicate={() => setDrafts(ds => {
+                                    const at = ds.findIndex(x => x.id === d.id)
+                                    return [...ds.slice(0, at + 1), { ...d, id: nextId++, name: d.name ? `${d.name}_copy` : '' }, ...ds.slice(at + 1)]
+                                })}
+                            />
                         ))}
-                    </div>
+
+                        {/* add a question of a specific type */}
+                        <div className="grid grid-cols-3 gap-2">
+                            {(Object.keys(TYPE_META) as QuestionType[]).map(t => (
+                                <button key={t} type="button" onClick={() => setDrafts(ds => [...ds, blank(t)])}
+                                    className="group rounded-xl border-2 border-dashed border-gray-200 bg-white/50 px-3 py-3 text-left hover:border-gray-300 hover:bg-white transition-all">
+                                    <span className={`block text-sm font-medium ${TYPE_META[t].accent}`}>+ {TYPE_META[t].glyph} {TYPE_META[t].label}</span>
+                                    <span className="block text-[11px] text-gray-500 leading-snug">{TYPE_META[t].hint}</span>
+                                </button>
+                            ))}
+                        </div>
 
                     <button type="button" onClick={() => setShowJson(s => !s)} className="self-start text-xs text-gray-500 hover:text-gray-800">
                         {showJson ? '▾' : '▸'} Request JSON
@@ -477,7 +478,7 @@ export function DecideTab() {
                 {!valid && !decide.isPending && <p className="text-xs text-gray-500">Fix the highlighted questions to run.</p>}
                 {decide.error && <ErrorNote>{decide.error.message}</ErrorNote>}
                 {/* Answers come back in request order. */}
-                {answers.map((a, i) => <AnswerCard key={i} answer={a} question={decide.variables?.questions[i]} />)}
+                {answers.map((a, i) => <AnswerCard key={i} answer={a} question={decide.variables?.questions?.[i]} />)}
                 <JsonResult data={decide.data ?? null} loading={decide.isPending} />
             </div>
         </div>

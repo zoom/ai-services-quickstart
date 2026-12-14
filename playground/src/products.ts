@@ -11,6 +11,7 @@ import { SummarizeTab as SpeechSummarizationTab } from './products/speech-summar
 import { GenerateTab as ClinicalNotesGenerateTab } from './products/clinical-notes/tabs/GenerateTab'
 import { JobTab as ClinicalNotesJobTab } from './products/clinical-notes/tabs/JobTab'
 import { DecideTab as DecisionsTab } from './products/decisions/tabs/DecideTab'
+import { GuardrailsTab as DecisionsGuardrailsTab } from './products/decisions/tabs/GuardrailsTab'
 import { FastTab as TtsFastTab } from './products/tts/tabs/FastTab'
 import { LiveTab as InterpreterLiveTab } from './products/interpreter/tabs/LiveTab'
 
@@ -104,6 +105,7 @@ export const PRODUCTS: Product[] = [
         defaultTab: 'decide',
         tabs: [
             { id: 'decide', label: 'Decide', hint: 'Evaluate typed questions against shared input', component: DecisionsTab },
+            { id: 'guardrails', label: 'Guardrails', hint: 'Classify text against 11 fixed safety categories', component: DecisionsGuardrailsTab },
         ],
     },
 ]
