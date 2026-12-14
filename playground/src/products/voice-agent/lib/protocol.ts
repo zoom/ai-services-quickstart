@@ -96,6 +96,8 @@ export function sessionUpdate(options: VoiceAgentOptions) {
     const phrases = auto ? [] : options.phrases.split(',').map(p => p.trim()).filter(Boolean)
     const decisions = options.decisionsEnabled ? parseDecisions(options.decisions) : undefined
     const delegation = decisions?.delegation as { name?: string } | undefined
+    // Zoom also blocks Decisions delegation when tool_choice is 'none'.
+    const toolChoice = options.functionCalling ? options.toolChoice : delegation ? 'auto' : 'none'
     const instructions = delegation?.name === SAMPLE_DECISIONS.delegation.name
         ? `${options.instructions} When the customer describes a problem, delegate to triage to classify the request. Triage only classifies the request. ${CLASSIFICATION_GUIDANCE}`.trim()
         : options.instructions
@@ -112,7 +114,7 @@ export function sessionUpdate(options: VoiceAgentOptions) {
                 instructions,
                 response_token_limit: options.responseTokenLimit,
                 tools: options.functionCalling ? TOOLS : [],
-                tool_choice: options.functionCalling ? options.toolChoice : 'none',
+                tool_choice: toolChoice,
                 ...(decisions && { decisions }),
             },
             speak: { format: { type: 'pcm16' }, ...(!auto && { voice: options.voice }) },
